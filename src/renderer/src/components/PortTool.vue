@@ -3,6 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { PortConnection } from '../../../shared/ports'
 import AppIcon from './AppIcon.vue'
 
+const batchSize = 50
+const loadAhead = 120
 const connections = ref<PortConnection[]>([])
 const query = ref('')
 const protocol = ref('ALL')
@@ -11,8 +13,7 @@ const loading = ref(false)
 const error = ref('')
 const warning = ref('')
 const scannedAt = ref('')
-const page = ref(1)
-const pageSize = ref(20)
+const visibleLimit = ref(batchSize)
 const sortBy = ref<'port' | 'pid'>('port')
 const ascending = ref(true)
 const selected = ref<PortConnection | null>(null)
@@ -21,6 +22,7 @@ const terminateError = ref('')
 const toast = ref('')
 const confirmDialog = ref<HTMLDialogElement>()
 const tableContainer = ref<HTMLDivElement>()
+let tableResizeObserver: ResizeObserver | undefined
 let toastTimeout: ReturnType<typeof setTimeout> | undefined
 let actionTrigger: HTMLElement | null = null
 
@@ -66,43 +68,23 @@ const filtered = computed(() => {
       return ascending.value ? difference : -difference
     })
 })
-const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
-const visibleConnections = computed(() =>
-  filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
-)
-const rangeStart = computed(() =>
-  filtered.value.length ? (page.value - 1) * pageSize.value + 1 : 0
-)
-const rangeEnd = computed(() => Math.min(page.value * pageSize.value, filtered.value.length))
-const pageNumbers = computed(() => {
-  const numbers: (number | string)[] = []
-  for (let current = 1; current <= totalPages.value; current++) {
-    if (current === 1 || current === totalPages.value || Math.abs(current - page.value) <= 1)
-      numbers.push(current)
-    else if (numbers[numbers.length - 1] !== '…') numbers.push('…')
-  }
-  return numbers
-})
+const visibleConnections = computed(() => filtered.value.slice(0, visibleLimit.value))
 const updateTime = computed(() =>
   scannedAt.value ? new Date(scannedAt.value).toLocaleTimeString('zh-CN', { hour12: false }) : ''
 )
 const hasFilters = computed(() => query.value || protocol.value !== 'ALL' || state.value !== 'ALL')
-watch([query, protocol, state, pageSize, sortBy, ascending], () => {
-  page.value = 1
-})
-watch(totalPages, (total) => {
-  page.value = Math.min(page.value, total)
-})
-watch([page, query, protocol, state, pageSize, sortBy, ascending], () => {
+watch([query, protocol, state, sortBy, ascending], () => {
+  visibleLimit.value = batchSize
   tableContainer.value?.scrollTo({ top: 0 })
 })
-watch(pageSize, (size) => {
-  try {
-    localStorage.setItem('opai.ports.pageSize', String(size))
-  } catch {
-    /* Keep pagination usable without storage. */
-  }
-})
+watch(visibleConnections, loadMoreIfNeeded, { flush: 'post' })
+
+function loadMoreIfNeeded(): void {
+  const container = tableContainer.value
+  if (!container?.clientHeight || visibleLimit.value >= filtered.value.length) return
+  const remaining = container.scrollHeight - container.scrollTop - container.clientHeight
+  if (remaining <= loadAhead) visibleLimit.value += batchSize
+}
 
 async function refresh(): Promise<void> {
   if (loading.value) return
@@ -191,16 +173,15 @@ function handleShortcut(event: KeyboardEvent): void {
   }
 }
 onMounted(() => {
-  try {
-    const savedSize = Number(localStorage.getItem('opai.ports.pageSize'))
-    if ([20, 50, 100].includes(savedSize)) pageSize.value = savedSize
-  } catch {
-    /* Use the default page size. */
+  if (tableContainer.value) {
+    tableResizeObserver = new ResizeObserver(loadMoreIfNeeded)
+    tableResizeObserver.observe(tableContainer.value)
   }
   void refresh()
   window.addEventListener('keydown', handleShortcut)
 })
 onUnmounted(() => {
+  tableResizeObserver?.disconnect()
   clearTimeout(toastTimeout)
   window.removeEventListener('keydown', handleShortcut)
 })
@@ -211,7 +192,7 @@ onUnmounted(() => {
     <main class="main-content">
       <header class="page-header">
         <div class="page-heading">
-          <div class="tool-icon"><AppIcon name="plug" :size="26" /></div>
+          <div class="tool-icon"><AppIcon name="port" :size="26" /></div>
           <h1>端口占用</h1>
         </div>
         <div class="page-actions">
@@ -271,7 +252,15 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-        <div ref="tableContainer" class="table-container" :aria-busy="loading">
+        <div
+          ref="tableContainer"
+          class="table-container"
+          role="region"
+          aria-label="连接列表"
+          :aria-busy="loading"
+          tabindex="0"
+          @scroll.passive="loadMoreIfNeeded"
+        >
           <table>
             <colgroup>
               <col class="col-protocol" />
@@ -368,7 +357,7 @@ onUnmounted(() => {
           <div v-if="!visibleConnections.length" class="empty-state" role="status">
             <div class="empty-icon">
               <AppIcon
-                :name="loading ? 'refresh' : 'empty'"
+                :name="loading ? 'refresh' : 'port'"
                 :size="28"
                 :class="{ spinning: loading }"
               />
@@ -389,44 +378,8 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
-        <footer class="pagination">
-          <div class="pagination-info" aria-live="polite">
-            <span
-              ><strong>{{ rangeStart }}–{{ rangeEnd }}</strong
-              ><span class="range-divider">/</span>共 {{ filtered.length }} 条</span
-            >
-            <div class="select-field page-size-select">
-              <select v-model.number="pageSize" aria-label="每页条数">
-                <option :value="20">20 条 / 页</option>
-                <option :value="50">50 条 / 页</option>
-                <option :value="100">100 条 / 页</option></select
-              ><AppIcon name="down" :size="12" />
-            </div>
-          </div>
-          <nav class="page-controls" aria-label="分页">
-            <button class="page-button" :disabled="page === 1" aria-label="上一页" @click="page--">
-              <AppIcon name="left" :size="15" /></button
-            ><template v-for="(number, index) in pageNumbers" :key="index"
-              ><span v-if="typeof number === 'string'" class="page-ellipsis">{{ number }}</span
-              ><button
-                v-else
-                class="page-button"
-                :class="{ current: page === number }"
-                :aria-current="page === number ? 'page' : undefined"
-                :aria-label="`第 ${number} 页`"
-                @click="page = number"
-              >
-                {{ number }}
-              </button></template
-            ><button
-              class="page-button"
-              :disabled="page === totalPages"
-              aria-label="下一页"
-              @click="page++"
-            >
-              <AppIcon name="right" :size="15" />
-            </button>
-          </nav>
+        <footer class="port-list-summary" aria-live="polite">
+          已显示 {{ visibleConnections.length }} / {{ filtered.length }} 条连接
         </footer>
       </section>
     </main>

@@ -27,19 +27,10 @@ body {
   letter-spacing: -0.5px;
 }
 .brand-mark {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  width: 25px;
-  height: 25px;
-  border-radius: 7px;
-  background: var(--accent);
-  color: #fff;
-  font-family: 'Segoe UI', sans-serif;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1;
-  padding-bottom: 4px;
+  display: block;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
 }
 .main-content {
   width: 100%;
@@ -725,6 +716,14 @@ dd {
   display: flex;
   flex: 1;
   min-height: 0;
+}
+.port-list-summary {
+  flex-shrink: 0;
+  padding: 10px 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .tool-navigation {
   display: flex;

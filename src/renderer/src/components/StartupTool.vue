@@ -196,7 +196,7 @@ onMounted(() => void refresh())
   <main class="startup-tool main-content">
     <div class="page-header">
       <div class="page-heading">
-        <span class="tool-icon"><AppIcon name="power" :size="23" /></span>
+        <span class="tool-icon"><AppIcon name="startup" :size="23" /></span>
         <div>
           <h1>启动项管理</h1>
           <p class="page-description">查看开机和登录时自动运行的项目</p>
@@ -357,7 +357,9 @@ onMounted(() => void refresh())
           </tbody>
         </table>
         <div v-if="!filtered.length" class="empty-state">
-          <div class="empty-icon"><AppIcon :name="loading ? 'refresh' : 'power'" :size="26" /></div>
+          <div class="empty-icon">
+            <AppIcon :name="loading ? 'refresh' : 'startup'" :size="26" />
+          </div>
           <p v-if="loading">正在读取启动项…</p>
           <p v-else-if="loadError && !snapshot">暂时无法读取启动项</p>
           <template v-else-if="hasFilters">

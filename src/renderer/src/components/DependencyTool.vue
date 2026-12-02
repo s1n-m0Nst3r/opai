@@ -280,7 +280,7 @@ onUnmounted(() => {
   <main class="main-content dependency-tool">
     <header class="page-header">
       <div class="page-heading">
-        <div class="tool-icon"><AppIcon name="copy" :size="24" /></div>
+        <div class="tool-icon"><AppIcon name="dependencies" :size="24" /></div>
         <h1>依赖复制</h1>
       </div>
       <div class="page-actions">

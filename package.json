@@ -1,7 +1,8 @@
 {
   "name": "opai",
-  "version": "1.3.0",
+  "version": "0.1.0",
   "description": "opai Windows 开发工具箱",
+  "license": "MIT",
   "main": "./out/main/index.js",
   "scripts": {
     "format": "prettier --write .",

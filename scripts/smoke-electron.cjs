@@ -16,6 +16,8 @@ let fixture
 let window
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const evaluate = (code) => window.webContents.executeJavaScript(code, true)
+const table = 'document.querySelector(".port-tool .table-container")'
+const rowCount = 'document.querySelectorAll(".port-tool tbody tr").length'
 async function waitFor(code, timeout = 20000) {
   const started = Date.now()
   while (!(await evaluate(code))) {
@@ -54,9 +56,12 @@ app.whenReady().then(async () => {
         '-e',
         `
       const net = require('net'); const dgram = require('dgram');
-      const tcp = net.createServer(); const udp = dgram.createSocket('udp4');
-      tcp.listen(0, '127.0.0.1', () => udp.bind(0, '127.0.0.1', () =>
-        console.log(JSON.stringify({ pid: process.pid, tcp: tcp.address().port, udp: udp.address().port }))));
+      const listeners = Array.from({ length: 120 }, () => net.createServer());
+      const udp = dgram.createSocket('udp4');
+      Promise.all(listeners.map(listener => new Promise(resolve => listener.listen(0, '127.0.0.1', resolve))))
+        .then(() => udp.bind(0, '127.0.0.1', () => {
+          console.log(JSON.stringify({ pid: process.pid, tcp: listeners[0].address().port, udp: udp.address().port }));
+        }));
     `
       ],
       { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true }
@@ -79,7 +84,9 @@ app.whenReady().then(async () => {
       })
     })
     report.fixture = fixtureInfo
-    window = BrowserWindow.getAllWindows()[0]
+    const readyBy = Date.now() + 20000
+    while (!(window = BrowserWindow.getAllWindows()[0]) && Date.now() < readyBy) await delay(50)
+    assert(window, 'opai window did not open')
     window.webContents.setBackgroundThrottling(false)
     window.setContentSize(1280, 800)
     if (window.webContents.isLoading())
@@ -106,32 +113,45 @@ app.whenReady().then(async () => {
     report.connectionCount = snapshot.data.connections.length
     passed('real TCP/UDP scan, process names, system protection')
 
-    await select('每页条数', '20')
-    assert.equal(
-      await evaluate('document.querySelectorAll("tbody tr").length'),
-      Math.min(20, snapshot.data.connections.length)
+    assert.equal(await evaluate(rowCount), 50)
+    assert.equal(await evaluate('document.querySelector(".port-tool .page-controls")'), null)
+    const firstBatch = await evaluate(
+      'Array.from(document.querySelectorAll(".port-tool tbody tr")).map(row => row.textContent)'
     )
-    const firstPort = await evaluate('document.querySelector(".port-cell").textContent')
-    await click('[aria-label="下一页"]')
-    assert.equal(
+    await evaluate(`${table}.scrollTop = ${table}.scrollHeight - ${table}.clientHeight - 80`)
+    await waitFor(`${rowCount} === 100`)
+    assert.deepEqual(
       await evaluate(
-        'document.querySelector(".page-controls [aria-current=page]").textContent.trim()'
+        'Array.from(document.querySelectorAll(".port-tool tbody tr")).slice(0, 50).map(row => row.textContent)'
       ),
-      '2'
+      firstBatch
     )
-    assert.notEqual(await evaluate('document.querySelector(".port-cell").textContent'), firstPort)
-    await select('每页条数', '50')
+    await evaluate(`${table}.scrollTop = ${table}.scrollHeight`)
+    await waitFor(`${rowCount} > 100`)
+    assert(
+      await evaluate('document.querySelector(".port-list-summary").textContent.includes("条连接")')
+    )
+    passed('scrolling appends multiple batches and preserves the previous rows')
+
+    await click('.page-actions .primary')
+    await waitFor('!document.querySelector(".page-actions .primary").disabled')
+    assert(await evaluate(`${rowCount} > 100 && ${table}.scrollTop > 0`))
+    await click('th:nth-child(2) button')
     assert.equal(
-      await evaluate(
-        'document.querySelector(".page-controls [aria-current=page]").textContent.trim()'
-      ),
-      '1'
+      await evaluate('document.querySelector("th:nth-child(2)").getAttribute("aria-sort")'),
+      'descending'
     )
-    assert.equal(
-      await evaluate('document.querySelectorAll("tbody tr").length'),
-      Math.min(50, snapshot.data.connections.length)
+    assert(await evaluate(`${rowCount} === 50 && ${table}.scrollTop === 0`))
+    assert(
+      await evaluate(`(() => {
+        const ports = Array.from(document.querySelectorAll('.port-cell'), cell => Number(cell.textContent))
+        return ports.every((port, index) => index === 0 || port <= ports[index - 1])
+      })()`)
     )
-    passed('pagination, page size, automatic page reset')
+    await click('th:nth-child(2) button')
+    await evaluate(`${table}.scrollTop = ${table}.scrollHeight`)
+    await waitFor(`${rowCount} === 100`)
+    passed('refresh keeps the loaded range and sorting returns to the top')
 
     await search(String(fixtureInfo.pid))
     assert(
@@ -139,12 +159,7 @@ app.whenReady().then(async () => {
         `Array.from(document.querySelectorAll('tbody tr')).some(row => row.querySelector('.pid-cell').textContent.trim() === '${fixtureInfo.pid}')`
       )
     )
-    assert.equal(
-      await evaluate(
-        'document.querySelector(".page-controls [aria-current=page]").textContent.trim()'
-      ),
-      '1'
-    )
+    assert(await evaluate(`${rowCount} === 50 && ${table}.scrollTop === 0`))
     await click('.segmented button:nth-child(3)')
     assert(
       await evaluate(
@@ -168,22 +183,6 @@ app.whenReady().then(async () => {
     assert(await evaluate('document.querySelectorAll("tbody tr").length > 0'))
     passed('search, TCP/UDP and state filters, empty state, clear filters')
 
-    await click('th:nth-child(2) button')
-    assert.equal(
-      await evaluate('document.querySelector("th:nth-child(2)").getAttribute("aria-sort")'),
-      'descending'
-    )
-    await click('th:nth-child(2) button')
-    await select('每页条数', '20')
-    await window.webContents.reload()
-    await waitFor(
-      `Boolean(document.querySelector('.update-time')) && !document.querySelector('.primary').disabled`
-    )
-    assert.equal(
-      await evaluate('document.querySelector("select[aria-label=每页条数]").value'),
-      '20'
-    )
-    passed('numeric sort and persisted page size')
     window.showInactive()
     await delay(300)
     await fs.promises.writeFile(
@@ -195,16 +194,19 @@ app.whenReady().then(async () => {
     await delay(150)
     assert(
       await evaluate(
-        'document.querySelector(".pagination").getBoundingClientRect().bottom <= innerHeight'
+        'document.querySelector(".port-list-summary").getBoundingClientRect().bottom <= innerHeight'
       )
     )
     assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'))
+    assert(await evaluate(`${table}.scrollWidth > ${table}.clientWidth`))
+    await evaluate(`${table}.scrollTop = ${table}.scrollHeight`)
+    await waitFor(`${rowCount} === 100`)
     await fs.promises.writeFile(
       path.join(artifactDir, 'ports-compact.png'),
       (await window.webContents.capturePage()).toPNG()
     )
     window.setContentSize(1280, 800)
-    passed('compact window: visible pagination, horizontal table scrolling')
+    passed('compact window: visible connection count, horizontal and infinite vertical scrolling')
 
     const invalid = await evaluate('window.api.terminate("invalid-connection")')
     assert.equal(invalid.ok, false)

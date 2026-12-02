@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import brand from '../../../resources/brand.svg'
 import AppIcon from './components/AppIcon.vue'
 import PortTool from './components/PortTool.vue'
 import DependencyTool from './components/DependencyTool.vue'
@@ -20,7 +21,9 @@ const activeTool = ref<keyof typeof tools>('ports')
 <template>
   <div class="workspace">
     <header class="app-bar">
-      <div class="brand" aria-label="opai 工具箱"><span class="brand-mark">o.</span>opai</div>
+      <div class="brand" aria-label="opai 工具箱">
+        <img class="brand-mark" :src="brand" alt="" />opai
+      </div>
       <nav class="tool-navigation" aria-label="工具">
         <button
           class="tool-navigation-button"
@@ -28,7 +31,7 @@ const activeTool = ref<keyof typeof tools>('ports')
           :aria-current="activeTool === 'ports' ? 'page' : undefined"
           @click="activeTool = 'ports'"
         >
-          <AppIcon name="plug" :size="16" />端口占用
+          <AppIcon name="port" :size="16" />端口占用
         </button>
         <button
           class="tool-navigation-button"
@@ -36,7 +39,7 @@ const activeTool = ref<keyof typeof tools>('ports')
           :aria-current="activeTool === 'dependencies' ? 'page' : undefined"
           @click="activeTool = 'dependencies'"
         >
-          <AppIcon name="copy" :size="16" />依赖复制
+          <AppIcon name="dependencies" :size="16" />依赖复制
         </button>
         <button
           class="tool-navigation-button"
@@ -44,7 +47,7 @@ const activeTool = ref<keyof typeof tools>('ports')
           :aria-current="activeTool === 'startup' ? 'page' : undefined"
           @click="activeTool = 'startup'"
         >
-          <AppIcon name="power" :size="16" />启动项管理
+          <AppIcon name="startup" :size="16" />启动项管理
         </button>
         <button
           class="tool-navigation-button"

@@ -1744,7 +1744,7 @@ onUnmounted(() => {
   <main class="main-content cleanup-tool">
     <header class="page-header">
       <div class="page-heading">
-        <div class="tool-icon"><AppIcon name="folder" :size="24" /></div>
+        <div class="tool-icon"><AppIcon name="archive" :size="24" /></div>
         <div>
           <h1>文件归集</h1>
           <p class="page-description">扫描磁盘文件后备份或清理，也可以从备份 ZIP 还原</p>
