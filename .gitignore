@@ -1,0 +1,44 @@
+node_modules
+dist
+out
+artifacts
+.DS_Store
+.eslintcache
+*.log*
+
+# Local editor and AI assistant files
+.idea/
+.vscode/
+.codex/
+.claude/
+.cursor/
+.windsurf/
+.gemini/
+.continue/
+.vs/
+.fleet/
+.history/
+*.iml
+*.code-workspace
+[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
+[Aa][Gg][Ee][Nn][Tt][Ss].override.[Mm][Dd]
+[Cc][Ll][Aa][Uu][Dd][Ee].[Mm][Dd]
+[Cc][Ll][Aa][Uu][Dd][Ee].local.[Mm][Dd]
+[Gg][Ee][Mm][Ii][Nn][Ii].[Mm][Dd]
+.github/copilot-instructions.md
+.github/instructions/
+.cursorrules
+.windsurfrules
+.aider*
+
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Local application state and test caches
+.opai/
+coverage/
+.nyc_output/
+*.tsbuildinfo
