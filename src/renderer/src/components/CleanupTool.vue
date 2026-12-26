@@ -1072,6 +1072,10 @@ function beginTask(id: string, kind: CleanupTaskKind): void {
   cancellingTask.value = false
   resultQuery.value = { ...defaultFileQuery, pageSize: resultQuery.value.pageSize }
   showToast(`${taskKindLabels[kind]}已开始`)
+  // Small tasks can finish before the start reply reaches this window.
+  void cleanupApi().taskState(id).then((state) => {
+    if (state.ok && state.data && !progress.value) handleProgress(state.data.progress)
+  })
 }
 
 async function startFrozenTask(): Promise<void> {

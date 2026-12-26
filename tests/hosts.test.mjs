@@ -1,15 +1,8 @@
 import assert from 'node:assert/strict'
-import { promises as fs } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { loadTypeScript } from './load-typescript.mjs'
 
 const hosts = loadTypeScript(new URL('../src/shared/hosts.ts', import.meta.url))
-const { HostsError, HostsStore } = loadTypeScript(
-  new URL('../src/main/services/hosts.ts', import.meta.url)
-)
-
 const sample = [
   '# Copyright (c) 1993-2009 Microsoft Corp.',
   '#',
@@ -31,20 +24,6 @@ function draft(overrides = {}) {
     enabled: true,
     ...overrides
   }
-}
-
-async function setup(context) {
-  const root = await fs.mkdtemp(join(tmpdir(), 'opai-hosts-test-'))
-  context.after(async () => {
-    const parent = await fs.realpath(tmpdir())
-    const resolved = await fs.realpath(root)
-    if (
-      dirname(resolved).toLowerCase() === parent.toLowerCase() &&
-      resolved.includes('opai-hosts-test-')
-    )
-      await fs.rm(root, { recursive: true, force: true })
-  })
-  return root
 }
 
 test('parses entries while keeping comments, blank lines and disabled mappings', () => {
@@ -191,123 +170,4 @@ test('validates addresses, hostnames and drafts', () => {
     hosts.validateHostsDraft({ address: '::1', hostnames: ['a.com'], comment: 'ok' }),
     null
   )
-})
-
-test('store reads, writes and backs up the hosts file', async (context) => {
-  const root = await setup(context)
-  const file = join(root, 'hosts')
-  const backups = join(root, 'backups')
-  await fs.writeFile(file, sample, 'utf8')
-  const store = new HostsStore(file, backups, false)
-
-  const initial = await store.read()
-  assert.equal(initial.exists, true)
-  assert.equal(initial.content, sample)
-  assert.equal(initial.writable, true)
-  assert.equal(initial.digest.length, 64)
-  assert.equal(initial.draft, null)
-  assert.ok(initial.modifiedAt)
-
-  const content = sample.replace('10.0.0.5', '10.0.0.6')
-  const saved = await store.write(content, initial.digest)
-  assert.equal(saved.content, content)
-  assert.equal(await fs.readFile(file, 'utf8'), content)
-  assert.ok(saved.lastBackup)
-  assert.equal(await fs.readFile(saved.lastBackup, 'utf8'), sample)
-
-  await assert.rejects(
-    () => store.write(`${content}127.0.0.1 other.local\r\n`, initial.digest),
-    (error) => error instanceof HostsError && error.code === 'conflict'
-  )
-  assert.equal(await fs.readFile(file, 'utf8'), content)
-})
-
-test('store creates a missing hosts file and strips a byte order mark', async (context) => {
-  const root = await setup(context)
-  const file = join(root, 'nested', 'hosts')
-  const store = new HostsStore(file, join(root, 'backups'), false)
-
-  const missing = await store.read()
-  assert.equal(missing.exists, false)
-  assert.equal(missing.content, '')
-  assert.equal(missing.digest, '')
-
-  const created = await store.write('\uFEFF127.0.0.1 localhost\r\n', '')
-  assert.equal(created.exists, true)
-  assert.equal(created.content, '127.0.0.1 localhost\r\n')
-  const bytes = await fs.readFile(file)
-  assert.notDeepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf])
-})
-
-test('store decodes UTF-16 and GB18030 hosts files', async (context) => {
-  const root = await setup(context)
-  const file = join(root, 'hosts')
-  const store = new HostsStore(file, join(root, 'backups'), false)
-
-  const text = '127.0.0.1\tlocalhost\r\n'
-  await fs.writeFile(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]))
-  assert.equal((await store.read()).content, text)
-
-  const gb18030 = Buffer.concat([
-    Buffer.from('# ', 'ascii'),
-    Buffer.from([0xd6, 0xd0, 0xce, 0xc4]),
-    Buffer.from('\r\n127.0.0.1\ta.local\r\n', 'ascii')
-  ])
-  await fs.writeFile(file, gb18030)
-  assert.equal((await store.read()).content, '# 中文\r\n127.0.0.1\ta.local\r\n')
-})
-
-test('store rejects NUL bytes and oversized content', async (context) => {
-  const root = await setup(context)
-  const file = join(root, 'hosts')
-  await fs.writeFile(file, sample, 'utf8')
-  const store = new HostsStore(file, join(root, 'backups'), false)
-  const snapshot = await store.read()
-
-  await assert.rejects(
-    () => store.write('127.0.0.1 a\0b\r\n', snapshot.digest),
-    (error) => error instanceof HostsError && error.code === 'invalid'
-  )
-  await assert.rejects(
-    () => store.write('x'.repeat(hosts.hostsMaxFileSize + 1), snapshot.digest),
-    (error) => error instanceof HostsError && error.code === 'invalid'
-  )
-  assert.equal(await fs.readFile(file, 'utf8'), sample)
-})
-
-test('store keeps at most ten backups', async (context) => {
-  const root = await setup(context)
-  const file = join(root, 'hosts')
-  const backups = join(root, 'backups')
-  await fs.writeFile(file, '127.0.0.1 a\r\n', 'utf8')
-  const store = new HostsStore(file, backups, false)
-  let snapshot = await store.read()
-  for (let index = 0; index < 12; index++) {
-    snapshot = await store.write(
-      `127.0.0.1 a\r\n10.0.0.${index}\tentry-${index}.local\r\n`,
-      snapshot.digest
-    )
-  }
-  const names = (await fs.readdir(backups)).filter((name) => name.endsWith('.bak'))
-  assert.equal(names.length, 10)
-})
-
-test('store reports a read-only hosts file and refuses to save it', async (context) => {
-  const root = await setup(context)
-  const file = join(root, 'hosts')
-  await fs.writeFile(file, sample, 'utf8')
-  await fs.chmod(file, 0o444)
-  try {
-    const store = new HostsStore(file, join(root, 'backups'), true)
-    const snapshot = await store.read()
-    assert.equal(snapshot.writable, false)
-    assert.equal(snapshot.canElevate, true)
-    await assert.rejects(
-      () => store.write(`${sample}127.0.0.1 other.local\r\n`, snapshot.digest),
-      (error) => error instanceof HostsError && error.code === 'permission'
-    )
-    assert.equal(await fs.readFile(file, 'utf8'), sample)
-  } finally {
-    await fs.chmod(file, 0o666).catch(() => undefined)
-  }
 })

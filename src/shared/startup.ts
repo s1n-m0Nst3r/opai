@@ -3,10 +3,13 @@ import type { Result } from './ports'
 export type StartupSource = 'run' | 'folder' | 'runOnce' | 'task'
 export type StartupScope = 'user' | 'machine' | 'unknown'
 export type StartupStatus = 'enabled' | 'disabled' | 'unknown'
+export type StartupCopyField = 'command' | 'location'
 
 export interface StartupEntry {
   id: string
   name: string
+  displayName?: string | null
+  description?: string | null
   source: StartupSource
   scope: StartupScope
   command: string
@@ -23,10 +26,34 @@ export interface StartupSnapshot {
   warnings: string[]
 }
 
+export type StartupServiceStartType =
+  'automatic' | 'delayedAutomatic' | 'manual' | 'disabled' | 'unknown'
+export type StartupServiceState =
+  'running' | 'stopped' | 'paused' | 'starting' | 'stopping' | 'pausing' | 'resuming' | 'unknown'
+
+export interface StartupServiceEntry extends Pick<
+  StartupEntry,
+  'id' | 'name' | 'command' | 'location' | 'targetPath'
+> {
+  source: 'service'
+  displayName: string
+  description: string | null
+  startType: StartupServiceStartType
+  state: StartupServiceState
+}
+
+export interface StartupServicesSnapshot {
+  entries: StartupServiceEntry[]
+  warnings: string[]
+}
+
 export interface StartupApi {
   scan: () => Promise<Result<StartupSnapshot>>
+  services: () => Promise<Result<StartupServicesSnapshot>>
+  icon: (id: string) => Promise<Result<string | null>>
   setEnabled: (id: string, enabled: boolean) => Promise<Result<StartupSnapshot>>
   reveal: (id: string) => Promise<Result<null>>
+  copy: (id: string, field: StartupCopyField) => Promise<Result<null>>
 }
 
 /** Internal boundary between the Windows adapter and service; never sent directly to UI. */
@@ -41,6 +68,8 @@ export type TaskReference = { path: string; enabled: boolean; fingerprint: strin
 
 export interface StartupPlatformEntry {
   name: string
+  displayName?: string | null
+  description?: string | null
   source: StartupSource
   scope: StartupScope
   command: string

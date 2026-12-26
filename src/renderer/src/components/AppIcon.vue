@@ -4,6 +4,8 @@ const paths: Record<string, string> = {
   port: 'M4 5h16v11h-5l-2 3h-2l-2-3H4V5Zm4 3v3m4-3v3m4-3v3',
   dependencies: 'M4 4.5h10v10H4v-10Zm3 0V8h4V4.5M17 9.5h3v10H10v-2',
   startup: 'M5.5 5.5a9 9 0 1 1-2.4 7.8M5 2.5v4h4m1 2 5 3.5-5 3.5v-7Z',
+  application:
+    'M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM3 9h18M7 6.5h.01M10 6.5h.01M8 13h8m-8 4h5',
   hosts: 'M3 9.5h5v5H3v-5ZM8 12h5m0-5v10m0-10h3m-3 10h3m0-12h5v4h-5V5Zm0 10h5v4h-5v-4Z',
   archive: 'M4 10v10h16V10M4 13h16M12 4v6m-3-3 3 3 3-3m-5 9.5h4',
   folder: 'M3 7V5a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z',

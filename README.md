@@ -1,43 +1,34 @@
 # opai
 
-面向 Windows 的桌面工具箱，使用 Electron、Vue 3 和 TypeScript。
+Windows 桌面工具箱。Rust 负责窗口和系统操作，Vue 3 界面内嵌在程序中，由 WebView2 显示。
 
-## 功能
+- **端口占用**　查询 TCP、UDP 连接，按端口、进程或地址筛选，确认后结束进程。
+- **依赖复制**　复制 `node_modules` 或本地 Maven 仓库。通过 `npm --offline run build` 或 `mvn -o install` 验证后再替换目标。
+- **启动项管理**　查看启动项、服务和计划任务。服务和 Windows 系统任务只读，可禁用和恢复符合条件的第三方开机或登录任务。
+- **Hosts 管理**　编辑域名映射，保存前检查外部修改并备份原文件。
+- **文件归集**　按扩展名扫描、备份、追加 ZIP、还原或永久删除。原位置还原需要通过来源机器和卷校验。永久删除会绕过回收站。
 
-- **端口占用**：查看 TCP、UDP 连接和占用进程，支持搜索、筛选、无限滚动及确认后结束进程。
-- **依赖复制**：将前端 `node_modules` 或本地 Maven 仓库复制到指定目录，离线构建验证通过后再写入目标。目标机需准备项目源码和匹配的开发环境。
-- **启动项管理**：查看和管理注册表、启动文件夹及计划任务中的启动项。符合条件的第三方开机或登录任务可禁用和恢复，Windows 系统任务保持只读。
-- **Hosts 管理**：编辑本机 Hosts 映射，保存时备份原文件。写入可能需要管理员权限。
-- **文件归集**：按扩展名扫描指定文件夹、磁盘或整机，支持新建和追加 ZIP、永久删除、备份校验后删除，以及将文件还原到原位置或指定目录。
+## 运行
 
-原位置还原需要通过来源机器和原卷校验。普通 ZIP 可解压到指定目录。永久删除会绕过回收站。
+兼容目标为 Windows 7 SP1 至 Windows 11。需要 Microsoft Edge WebView2 运行时，Windows 7、8 和 8.1 使用 109 版。部分系统操作会调用 Windows PowerShell。当前实机验证环境为 Windows 11 x64。
+
+免安装版请保留目录中的所有文件。运行工具箱无需安装 Node.js。验证项目依赖时，需要对应的 Node.js、npm 或 JDK、Maven，并且会执行项目自己的构建脚本。
 
 ## 开发
 
-在项目目录运行，建议使用 Node.js 22.12 或更新版本。
+准备 Node.js 22.12 或更新版本、Rust 1.77.2、Visual Studio C++ 构建工具及 Windows SDK。制作安装包还需要 NSIS 3。
 
 ```powershell
 npm ci
 npm run dev
-```
-
-```powershell
-npm run lint
 npm test
-npm run build
+npm run build            # 免安装目录 dist/rust-x64
+npm run build:win        # x64 安装包
+npm run build:win:ia32   # 32 位安装包，需先安装 i686 Rust 目标和 x86 编译工具
 ```
 
-## Windows 打包
+`npm run test:integration` 额外执行本机只读启动项扫描、npm 和 Maven 离线构建测试。首次运行前，在联网环境执行 `node scripts/prepare-maven-fixture.mjs` 准备 Maven 测试仓库。
 
-```powershell
-npm run build:win       # x64
-npm run build:win:ia32  # 32 位
-```
+## 许可
 
-安装版和便携版输出到 `dist/`，运行打包后的 EXE 无需安装 Node.js。
-
-兼容目标为 Windows 7 SP1、8、8.1、10 和 11，项目使用 Electron 22.3.27。当前实机验证覆盖 Windows 11 x64，其他版本及 32 位系统待验证。
-
-## 开源许可
-
-本项目采用 [MIT 许可证](LICENSE)，保留了 [create-electron](https://github.com/alex8088/quick-start/tree/master/packages/create-electron) 脚手架的版权声明。第三方依赖遵循各自的许可证。
+[MIT](LICENSE)。保留原脚手架的版权声明，第三方依赖遵循各自的许可证。
